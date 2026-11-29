@@ -1,0 +1,4 @@
+{
+  "selfDev": true,
+  "reason": "veristack source repo: agents may edit gate code, configs and scripts; .git and remote/hook tampering stay blocked"
+}
