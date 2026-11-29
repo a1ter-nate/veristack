@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
-import { runGitClean, type Finding, type RungId, type RungReceipt, type ScanReport } from "@veristack/plugin";
+import { readJsonInput, runGitClean, type Finding, type RungId, type RungReceipt, type ScanReport } from "@veristack/plugin";
 import { formatMarkdownReport, formatTerminalReport } from "../format.ts";
 import type { VeristackHostInstance } from "../plugin/host.ts";
 import { buildRatchetBaseline, evaluateRatchet, type RatchetBaseline, writeRatchetBaseline } from "../ratchet.ts";
@@ -24,7 +24,7 @@ function loadBaseline(repoRoot: string, ratchetPath: string, baseRef?: string): 
     return JSON.parse(gitShow.stdout) as RatchetBaseline;
   }
   if (!fs.existsSync(ratchetPath)) return undefined;
-  return JSON.parse(fs.readFileSync(ratchetPath, "utf8")) as RatchetBaseline;
+  return readJsonInput(ratchetPath, "Ratchet baseline") as RatchetBaseline;
 }
 
 export interface ScanCliOutputOptions {

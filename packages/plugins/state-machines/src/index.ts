@@ -83,6 +83,7 @@ export const stateMachinesPlugin = Plugin.define({
         id: "veristack.cmd.state-machines",
         name: "state-machines",
         usage: "vstack state-machines [dir] [--json] [--fail]",
+        examples: ["vstack state-machines .", "vstack state-machines . --fail"],
         run: runStateMachinesCommand,
       });
     });

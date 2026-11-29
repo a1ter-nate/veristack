@@ -1,5 +1,4 @@
-import fs from "node:fs";
-import { Plugin, type CircuitId, type CommandRunContext, type System1ModelAnswer, type System1ProviderId } from "@veristack/plugin";
+import { Plugin, readJsonInput, type CircuitId, type CommandRunContext, type System1ModelAnswer, type System1ProviderId } from "@veristack/plugin";
 import { createSystem1Engine, formatCircuitReport, listDefaultCircuits, runRepoCircuit } from "./circuits.ts";
 import { buildSystem1Packet, corroborateSystem1Batch } from "./system1-classifier.ts";
 import { runSystem1Provider } from "./system1-providers.ts";
@@ -92,7 +91,7 @@ async function runClassifyCommand(ctx: CommandRunContext): Promise<number> {
     });
     packet = { ...corroborateSystem1Batch(packet, answers), provider };
   } else if (corroboratePath) {
-    packet = corroborateSystem1Batch(packet, JSON.parse(fs.readFileSync(corroboratePath, "utf8")) as System1ModelAnswer[]);
+    packet = corroborateSystem1Batch(packet, readJsonInput(corroboratePath, "Corroboration file") as System1ModelAnswer[]);
   }
   if (ctx.rest.includes("--emit-requests")) {
     console.log(JSON.stringify({ rubricVersion: packet.rubricVersion, rubricHash: packet.rubricHash, requests: packet.requests }, null, 2));
@@ -148,12 +147,14 @@ export const circuitsPlugin = Plugin.define({
         id: "veristack.cmd.classify",
         name: "classify",
         usage: "vstack classify [dir] [--max <n>] [--emit-requests] [--provider <id>] [--json]",
+        examples: ["vstack classify .", "vstack classify . --max 20 --json"],
         run: runClassifyCommand,
       });
       ed.add({
         id: "veristack.cmd.circuit",
         name: "circuit",
         usage: "vstack circuit <list|run> ...",
+        examples: ["vstack circuit list", "vstack circuit run test-triage ."],
         run: runCircuitCommand,
       });
     });

@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { UsageError } from "@veristack/plugin";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -350,7 +351,7 @@ function parseReportFlag(args: readonly string[], flag: string): string | undefi
 function parseKindFlag(raw: string | undefined): ReportKind {
   if (!raw) return "fp";
   if (raw === "fp" || raw === "fn" || raw === "crash" || raw === "bug") return raw;
-  throw new Error(`Invalid --kind "${raw}". Expected: fp | fn | crash | bug.`);
+  throw new UsageError(`Invalid --kind "${raw}". Expected: fp | fn | crash | bug.`);
 }
 
 function emitReportAction(opts: {

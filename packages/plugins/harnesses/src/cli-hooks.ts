@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import type { CheckFileTier, HookEventKind, HookHarness } from "@veristack/plugin";
+import { UsageError, type CheckFileTier, type HookEventKind, type HookHarness } from "@veristack/plugin";
 import { executeHookEvent } from "@veristack/plugin-control-plane";
 import { formatSingleFileReport, scanSingleFile } from "./check-file.ts";
 import { formatDoctorReport, runDoctor } from "./doctor.ts";
@@ -75,7 +75,7 @@ function firstPositionalArg(args: readonly string[], valueFlags: ReadonlySet<str
 function handleHookEventCli(rest: readonly string[]): number {
   const sub = rest[0];
   if (sub !== "post-edit" && sub !== "pre-edit" && sub !== "stop") {
-    throw new Error("vstack hook requires subcommand: post-edit | pre-edit | stop.");
+    throw new UsageError("vstack hook requires subcommand: post-edit | pre-edit | stop.");
   }
   const event: HookEventKind = sub;
   const harness = parseHarness(parseFlag(rest, "--harness"));
@@ -104,7 +104,7 @@ function handleHookEventCli(rest: readonly string[]): number {
 function handleHooksAdminCli(rest: readonly string[], asJson: boolean): number {
   const rawAction = rest[0] && !rest[0].startsWith("-") ? rest[0] : "status";
   if (rawAction !== "on" && rawAction !== "off" && rawAction !== "status" && rawAction !== "reset") {
-    throw new Error(`Unsupported hooks action "${rawAction}". Expected: on | off | status | reset.`);
+    throw new UsageError(`Unsupported hooks action "${rawAction}". Expected: on | off | status | reset.`);
   }
   const action: HooksAdminAction = rawAction;
   const dirArg = firstPositionalArg(rest.slice(1), new Set(["--harness", "--command"])) ?? ".";
@@ -125,7 +125,7 @@ export function handleHooksAndDoctorCli(
 ): number | null {
   if (cmd === "check-file") {
     const fileArg = firstPositionalArg(rest, new Set(["--tier", "--max-lines"]));
-    if (!fileArg) throw new Error("vstack check-file requires a file path.");
+    if (!fileArg) throw new UsageError("vstack check-file requires a file path.");
     const tier = parseTier(parseFlag(rest, "--tier")) ?? "immediate";
     const maxRaw = parseFlag(rest, "--max-lines");
     const result = scanSingleFile(fileArg, { tier, strict: rest.includes("--strict"), maxLines: maxRaw ? Number(maxRaw) : undefined });

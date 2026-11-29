@@ -67,3 +67,4 @@ export {
   scanVitestConfigs,
 } from "./test-lexical.ts";
 export type * from "./types.ts";
+export { isUsageError, readJsonInput, UsageError } from "./usage-error.ts";

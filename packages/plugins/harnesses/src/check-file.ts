@@ -6,7 +6,7 @@ import { analyzeBlackHoleReplayGuards, analyzeT3ProdGuards, analyzeTsAstGuards, 
 import { auditCiWorkflows } from "@veristack/plugin-ci-auditor";
 import { analyzeStructure, analyzeTests, analyzeUniversalAntiSlopProd, analyzeUniversalBendLaws, analyzeUniversalLandminesTest, lintNoComments } from "@veristack/plugin-anti-slop";
 import { lintImplicitStateMachinesInFile } from "@veristack/plugin-state-machines";
-import { applyRepoConfig, createEmptyCiSignals, createEmptySignals, lineOf, loadRepoConfig, maskCode, pathHelpers, soundnessClassForFinding, type CheckFileOptions, type CheckFileResult, type CheckFileTier, type DiscoveredRepo, type Finding, type Language, type ScannedFile, type SuggestedFix } from "@veristack/plugin";
+import { applyRepoConfig, createEmptyCiSignals, createEmptySignals, lineOf, loadRepoConfig, maskCode, pathHelpers, soundnessClassForFinding, type CheckFileOptions, type CheckFileResult, type CheckFileTier, type DiscoveredRepo, type Finding, type Language, type ScannedFile, type SuggestedFix, UsageError } from "@veristack/plugin";
 import { analyzeCveAndPostmortemGuards, analyzeOssGuards, analyzePerfHygiene, analyzeRuntimeGuards } from "@veristack/plugin-zero-defect";
 
 const SUMMARY_CACHE = new Map<string, Finding[]>();
@@ -226,7 +226,7 @@ export function scanSingleFile(filePath: string, options: CheckFileOptions = {})
   const language = detectLanguageFast(rel);
   let content = options.content;
   if (content === undefined) {
-    if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) throw new Error(`File not found: ${filePath}`);
+    if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) throw new UsageError(`File not found: ${filePath}`);
     content = fs.readFileSync(abs, "utf8");
   }
   const isSql = /\.sql$/i.test(rel);

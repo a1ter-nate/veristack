@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { UsageError } from "./usage-error.ts";
 import path from "node:path";
 import type { Finding, Severity, SoundnessClass } from "./types.ts";
 
@@ -32,7 +33,7 @@ function resolveConfigFile(repoRoot: string, explicitConfigPath?: string): strin
       ? explicitConfigPath
       : path.resolve(repoRoot, explicitConfigPath);
     if (!fs.existsSync(resolved)) {
-      throw new Error(`Config file not found: ${explicitConfigPath}`);
+      throw new UsageError(`Config file not found: ${explicitConfigPath}`);
     }
     return resolved;
   }
@@ -83,10 +84,10 @@ export function loadRepoConfig(repoRoot: string, explicitConfigPath?: string): V
     raw = JSON.parse(fs.readFileSync(filePath, "utf8"));
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
-    throw new Error(`Invalid JSON in ${path.relative(repoRoot, filePath) || filePath}: ${msg}`);
+    throw new UsageError(`Invalid JSON in ${path.relative(repoRoot, filePath) || filePath}: ${msg}`);
   }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    throw new Error(`Config ${path.relative(repoRoot, filePath)} must be a JSON object.`);
+    throw new UsageError(`Config ${path.relative(repoRoot, filePath)} must be a JSON object.`);
   }
   const obj = raw as Record<string, unknown>;
   const rules: Record<string, RuleLevel> = {};

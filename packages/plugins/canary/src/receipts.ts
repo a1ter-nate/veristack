@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { getCoreServices, type DiscoveredRepo, type Finding, type PlantedFaultReport, type RungId, type RungManifest, type RungReceipt } from "@veristack/plugin";
+import { getCoreServices, UsageError, type DiscoveredRepo, type Finding, type PlantedFaultReport, type RungId, type RungManifest, type RungReceipt } from "@veristack/plugin";
 import { extractToolHead, parseAndValidateCommandArgv, runArgvChain, scrubChildEnv, runGitClean } from "@veristack/plugin-control-plane";
 import { runPlantedFaultCanary, runPlantedFaultCanaryAsync } from "./mutation-probe.ts";
 import { parseStructuredReports, reportParsers } from "./reports.ts";
@@ -345,13 +345,15 @@ export function loadValidReceipts(
   return { receipts: valid, findings };
 }
 
+const MANIFEST_HINT = "Create it with 'vstack init .' (or fix it, or regenerate it with 'vstack init --force'); 'vstack scan . --allow-missing-rungs' runs a hygiene-only scan meanwhile.";
+
 export function runAllDeclaredRungs(
   repo: DiscoveredRepo,
   targetRung: RungId | "all",
   hmacKeyOverride?: string,
 ): { receipts: RungReceipt[]; passed: boolean; manifestPath: string } {
   const loaded = (getCoreServices().loadRungManifest ?? (() => { throw new Error("Core loadRungManifest service not registered."); }))(repo.root);
-  if (!loaded.manifest) throw new Error(loaded.error ?? "Missing .verification/rungs.json manifest.");
+  if (!loaded.manifest) throw new UsageError(loaded.error ?? "Missing .verification/rungs.json manifest.", MANIFEST_HINT);
   const rungsToRun: RungId[] = targetRung === "all" ? (Object.keys(loaded.manifest.rungs) as RungId[]) : [targetRung];
   const receipts: RungReceipt[] = [];
   let passed = true;
@@ -369,7 +371,7 @@ export async function runAllDeclaredRungsAsync(
   hmacKeyOverride?: string,
 ): Promise<{ receipts: RungReceipt[]; passed: boolean; manifestPath: string; failureOutputs?: Record<string, string> }> {
   const loaded = (getCoreServices().loadRungManifest ?? (() => { throw new Error("Core loadRungManifest service not registered."); }))(repo.root);
-  if (!loaded.manifest) throw new Error(loaded.error ?? "Missing .verification/rungs.json manifest.");
+  if (!loaded.manifest) throw new UsageError(loaded.error ?? "Missing .verification/rungs.json manifest.", MANIFEST_HINT);
   const rungsToRun: RungId[] = targetRung === "all" ? (Object.keys(loaded.manifest.rungs) as RungId[]) : [targetRung];
   const receipts: RungReceipt[] = [];
   const failureOutputs: Record<string, string> = {};

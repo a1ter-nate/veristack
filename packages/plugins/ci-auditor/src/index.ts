@@ -82,12 +82,15 @@ export const ciAuditorPlugin = Plugin.define({
         id: "veristack.cmd.diff-cheats",
         name: "diff-cheats",
         usage: "vstack diff-cheats [dir] [--base <ref>] [--json] [--fail]",
+        examples: ["vstack diff-cheats .", "vstack diff-cheats . --base origin/main --fail", "vstack diff-cheats . --base HEAD~1 --json"],
+        requiresGit: true,
         run: runDiffCheatsCommand,
       });
       ed.add({
         id: "veristack.cmd.perimeter",
         name: "perimeter",
         usage: "vstack perimeter [dir] [--check-github] [--json] [--fail]",
+        examples: ["vstack perimeter .", "vstack perimeter . --fail"],
         run: runPerimeterCommand,
       });
     });

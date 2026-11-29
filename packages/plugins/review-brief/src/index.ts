@@ -42,6 +42,8 @@ export const reviewBriefPlugin = Plugin.define({
         id: "veristack.cmd.review-brief",
         name: "review-brief",
         usage: "vstack review-brief [dir] [--base <ref>] [--max-lines <n>] [--max-dirs <n>] [--max-doc-lines <n>] [--json | --md] [--fail]",
+        examples: ["vstack review-brief .", "vstack review-brief . --base origin/main --md", "vstack review-brief . --base HEAD~1 --max-lines 400 --fail"],
+        requiresGit: true,
         run: runReviewBriefCommand,
       });
     });

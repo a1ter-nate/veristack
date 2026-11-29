@@ -36,7 +36,7 @@ npx vstack diff-cheats . --base origin/main --fail
 npx vstack review-brief . --base origin/main --md
 ```
 
-Run `npx vstack --help` (`vstack --version`) for the complete command and flag reference. From a local clone, `node bin/vstack.mjs scan .` or `bun bin/vstack.mjs scan .` runs directly with zero build step; run `bun run check` to self-verify Veristack. `vstack scan` exits `0` when gates pass and `1` when any applicable rung is uncovered, over-budget, not executed in CI, or fails `--strict`.
+Run `npx vstack --help` (`vstack --version`) for the complete command and flag reference, and `vstack help <command>` (or `vstack <command> --help`) for one command's flags and copy-pasteable examples. From a local clone, `node bin/vstack.mjs scan .` or `bun bin/vstack.mjs scan .` runs directly with zero build step; run `bun run check` to self-verify Veristack. `vstack scan` exits `0` when gates pass and `1` when any applicable rung is uncovered, over-budget, not executed in CI, or fails `--strict`. Every command exits `2` on a usage error (unknown command or flag, missing or invalid value, missing path, uninitialised repo) and prints a `Did you mean …?` suggestion plus a `Hint:` with the next command to run.
 
 ---
 

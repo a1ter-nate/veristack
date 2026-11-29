@@ -81,6 +81,7 @@ export const antiSlopPlugin = Plugin.define({
         id: "veristack.cmd.no-comments",
         name: "no-comments",
         usage: "vstack no-comments [dir] [--json] [--fail]",
+        examples: ["vstack no-comments .", "vstack no-comments . --fail", "vstack no-comments src --json"],
         run: runNoCommentsCommand,
       });
     });

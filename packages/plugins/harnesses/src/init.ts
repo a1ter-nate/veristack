@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { analyzeTests } from "@veristack/plugin-anti-slop";
-import { getCoreServices, type DiscoveredRepo, type HookHarness, type Language, type RepoArchetype, type RungId, type RungManifest } from "@veristack/plugin";
+import { getCoreServices, type DiscoveredRepo, type HookHarness, type Language, type RepoArchetype, type RungId, type RungManifest, UsageError } from "@veristack/plugin";
 import { manageHooks } from "./install.ts";
 
 export interface InitRepoOptions {
@@ -119,7 +119,7 @@ export function initVeristackRepo(repoPath: string, options: InitRepoOptions = {
   if (!repoPath) throw new Error("repoPath is required.");
   const repoRoot = path.resolve(repoPath);
   if (!fs.existsSync(repoRoot) || !fs.statSync(repoRoot).isDirectory()) {
-    throw new Error(`Directory not found: ${repoPath}`);
+    throw new UsageError(`Directory not found: ${repoPath}`);
   }
   const dryRun = options.dryRun === true;
   const repo = (getCoreServices().discoverRepo ?? (() => { throw new Error("Core discoverRepo service not registered."); }))(repoRoot);

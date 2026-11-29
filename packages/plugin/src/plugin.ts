@@ -139,6 +139,8 @@ export interface CommandPluginSpec {
   readonly id: string;
   readonly name: string;
   readonly usage?: string;
+  readonly examples?: readonly string[];
+  readonly requiresGit?: boolean;
   readonly run: (ctx: CommandRunContext) => number | Promise<number>;
   readonly [key: string]: unknown;
 }

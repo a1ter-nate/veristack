@@ -82,6 +82,7 @@ export const canaryPlugin = Plugin.define({
   id: "veristack.plugin.canary",
   guarded: true,
   setup(ctx) {
+    if (!ctx) throw new Error("Plugin context is required.");
     ctx.rung.transform((ed) => {
       ed.add({
         id: "veristack.canary.receipts",
@@ -99,12 +100,14 @@ export const canaryPlugin = Plugin.define({
         id: "veristack.cmd.canary",
         name: "canary",
         usage: "vstack canary [dir] --test-cmd <cmd> [--targets <files>] [--base <ref>] [--max-mutants <n>] [--min-kill-rate <0..1>] [--json] [--fail]",
+        examples: ['vstack canary . --test-cmd "bun test" --max-mutants 20', 'vstack canary . --test-cmd "npm test" --min-kill-rate 0.8 --fail'],
         run: runCanaryCommand,
       });
       ed.add({
         id: "veristack.cmd.crap",
         name: "crap",
         usage: "vstack crap [dir] --coverage <lcov|cobertura> [--max-crap <n>] [--json] [--fail]",
+        examples: ["vstack crap . --coverage coverage/lcov.info", "vstack crap . --coverage coverage/lcov.info --max-crap 30 --fail"],
         run: runCrapCommand,
       });
     });

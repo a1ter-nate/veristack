@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { auditAgentDocs } from "@veristack/plugin-agent-docs";
-import { getCoreServices, loadRepoConfig, pathHelpers, runGitClean, type DiscoveredRepo } from "@veristack/plugin";
+import { getCoreServices, loadRepoConfig, pathHelpers, runGitClean, type DiscoveredRepo, UsageError } from "@veristack/plugin";
 import { auditFormalSync } from "@veristack/plugin-laws-formal";
 import { auditZeroDefectArtifacts } from "@veristack/plugin-zero-defect";
 import { manageHooks } from "./install.ts";
@@ -219,7 +219,7 @@ function auditEffectiveFpLedger(repoRoot: string, findings: DoctorFinding[]): vo
 export function runDoctor(repoPath: string): DoctorReport {
   const absTarget = path.resolve(repoPath);
   if (!fs.existsSync(absTarget) || !fs.statSync(absTarget).isDirectory()) {
-    throw new Error(`Directory not found: ${repoPath}`);
+    throw new UsageError(`Directory not found: ${repoPath}`);
   }
   const repo = (getCoreServices().discoverRepo ?? (() => { throw new Error("Core discoverRepo service not registered."); }))(repoPath);
   const findings: DoctorFinding[] = [];

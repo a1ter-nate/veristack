@@ -45,12 +45,14 @@ export const lawsFormalPlugin = Plugin.define({
         id: "veristack.cmd.formal-sync",
         name: "formal-sync",
         usage: "vstack formal-sync [dir] [--json] [--fail]",
+        examples: ["vstack formal-sync .", "vstack formal-sync . --fail"],
         run: runFormalSyncCommand,
       });
       ed.add({
         id: "veristack.cmd.laws",
         name: "laws",
         usage: "vstack laws [dir] [--verify] [--json] [--fail]",
+        examples: ["vstack laws .", "vstack laws . --verify --fail"],
         run: runLawsCommand,
       });
     });
