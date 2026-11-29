@@ -5,6 +5,7 @@ import type { CiExecutionSignals, Language, ToolSignals } from "@veristack/plugi
 import { sanitizeShellBlock } from "@veristack/plugin-control-plane";
 import { isHostRepoFile } from "@veristack/plugin";
 import { auditCodeownersPerimeter, parseGitHubWorkflow } from "./workflow-audit.ts";
+import { hasEmulatorMigrationTest, hasFailClosedMsw, hasStrictReachedTsconfigs } from "./rung-evidence.ts";
 
 const MANIFEST_BASENAMES = new Set(["package.json", "cargo.toml", "pyproject.toml", "go.mod", "directory.build.props", "directory.packages.props"]);
 
@@ -336,8 +337,7 @@ function hasStrictTypesForLanguages(ctx: {
   const needsPy = languages.includes("python"); const needsRust = languages.includes("rust"); const needsGo = languages.includes("go");
   if (needsTs) {
     const tsconfigs = hostFiles.filter((f) => /^tsconfig(?:\.[^/]+)?\.json$/i.test(path.posix.basename(f.rel)));
-    if (tsconfigs.length === 0 || !tsconfigs.some((f) => /"strict"\s*:\s*true/.test(f.content))) return false;
-    if (tsconfigs.some((f) => /"(?:strict|strictNullChecks|noImplicitAny)"\s*:\s*false/.test(f.content))) return false;
+    if (tsconfigs.length === 0 || !hasStrictReachedTsconfigs(hostFiles)) return false;
   }
   if (needsCs) {
     const csFiles = hostFiles.filter((f) => /\.(?:csproj|props)$/i.test(f.rel));
@@ -389,7 +389,7 @@ function buildToolSignalsFromContext(ctx: SignalTextContext): { signals: ToolSig
     /@electric-sql\/pglite|\bpglite\b|bun:sqlite|node:sqlite|better-sqlite3|@effect\/sql-sqlite-bun|@effect\/sql-sqlite-node|\bsqlite3\b/i.test(
       `${testImportAndManifest}\n${codeTestText}`,
     );
-  const hasMigrationTest = hasHostPath(/(?:^|\/)[^/]*migrat(?:e|ion)[^/]*\.(?:test|spec)\.[cm]?[jt]sx?$/i) || /\b(?:MigrateAsync|MigrationBuilder|alembic|flyway|prisma\s+migrate|sqlx::migrate|golang-migrate|goose|drizzle-kit)\b/i.test(`${configAndCi}\n${codeTestText}`);
+  const hasMigrationTest = hasHostPath(/(?:^|\/)[^/]*migrat(?:e|ion)[^/]*\.(?:test|spec)\.[cm]?[jt]sx?$/i) || /\b(?:MigrateAsync|MigrationBuilder|alembic|flyway|prisma\s+migrate|sqlx::migrate|golang-migrate|goose|drizzle-kit)\b/i.test(`${configAndCi}\n${codeTestText}`) || hasEmulatorMigrationTest(hostFiles.filter((f) => f.isTest), `${manifestText}\n${effectiveCiText}`);
   const signals: ToolSignals = {
     hasFormatter: hasHostPath(/(?:^|\/)(?:\.?prettier|oxfmt|\.editorconfig|rustfmt\.toml|\.rustfmt\.toml|biome\.jsonc?|ruff\.toml|\.ruff\.toml)/) || /\[tool\.ruff(?:\.format)?\]|\b(?:prettier|oxfmt|biome|ruff\s+format|dotnet\s+format|gofmt|goimports|rustfmt|cargo\s+fmt)\b/i.test(configAndCi),
     hasOxlint,
@@ -415,7 +415,7 @@ function buildToolSignalsFromContext(ctx: SignalTextContext): { signals: ToolSig
     hasContractTool: /@pact-foundation|\b(?:pactnet|pact-go|schemathesis|openapi|asyncapi|ajv|jsonschema|schemars|NJsonSchema)\b/i.test(`${manifestAndConfig}\n${testImportLines}`) || hasHostPath(/(?:^|\/)(?:buf\.yaml|openapi\.(?:ya?ml|json)|asyncapi\.(?:ya?ml|json)|.*\.contract\.[cm]?[jt]sx?|.*\.schema\.json)$/),
     hasComponentUiTool: /@testing-library|playwright\/experimental-ct|\bstorybook\b/i.test(testImportAndManifest),
     hasMsw: /\bmsw\b/i.test(testImportAndManifest) || /\b(?:setupServer|setupWorker)\s*\(/.test(codeTestText),
-    hasMswStrict: /onUnhandledRequest\s*:\s*["']error["']/.test(`${configText}\n${rawTestText}`),
+    hasMswStrict: hasFailClosedMsw(`${configText}\n${rawTestText}`),
     hasTestcontainersOrRealDb: hasInProcessRealDb || /@testcontainers|\btestcontainers\b/i.test(testImportAndManifest) || /\b(?:UseNpgsql|UseSqlServer|FIRESTORE_EMULATOR_HOST|FIREBASE_AUTH_EMULATOR_HOST|firebase-emulator|Testcontainers)\b/.test(`${configAndCi}\n${codeTestText}`),
     hasMigrationTest,
     hasBusDlqTest: /\b(?:DeadLetter|MaxDeliveryCount|ServiceBusClient|RabbitMQ|Kafka)\b/.test(`${manifestText}\n${codeTestText}`),
