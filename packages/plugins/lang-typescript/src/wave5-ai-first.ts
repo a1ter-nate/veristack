@@ -13,7 +13,8 @@ const MCP_PY_STDOUT_LOG = /\blogging\.basicConfig\s*\(([^)\n]*)\)/g;
 const AGENT_SPAWN_CALL = /\b(?:child_process\.)?spawn\s*\(/g;
 const FILE_URI_STRIP = /\.\s*(?:strip_prefix|replace)\s*\(\s*["']file:\/\/["']/g;
 const CMD_C_SPAWN = /\b(?:spawn|spawnSync|execFile|Command::new)\s*\(\s*["']cmd(?:\.exe)?["']\s*,[^)\n]*["']\/c["']/gi;
-const SENSITIVE_FILE_PATH = /(?:secret|credential|token|auth|session|cookie|key|password)/i;
+const SENSITIVE_FILE_PATH = /(?:^|[^a-z0-9])(?:credentials?|secrets?|id_rsa|sessions?|auth[-_./]?tokens?|access[-_]tokens?|service[-_]accounts?)(?![a-z0-9])|\.(?:pem|npmrc)(?![a-z0-9])/i;
+const FILE_MODE_OPTION = /\bmode\s*:\s*(0o[0-7]+|0[0-7]*|[1-9][0-9]*)(?![0-9a-z])/i;
 const TS_SENSITIVE_WRITE = /\bfs\.(?:writeFileSync|writeFile)\s*\(([^)\n]+)\)/g;
 const PY_SENSITIVE_TEMP = /\bNamedTemporaryFile\s*\(([^)\n]*)\)/g;
 const RUST_BYTE_SLICE_TRUNC = /&[A-Za-z_][A-Za-z0-9_.]*\s*\[\s*\.\.\s*[A-Za-z_][A-Za-z0-9_.]*(?:max|limit|len|cap|trunc)[A-Za-z0-9_]*\s*\]/gi;
@@ -38,6 +39,18 @@ interface W5FindingSpec {
 
 function push(findings: Finding[], spec: W5FindingSpec): void {
   findings.push({ id: `W5:${spec.rule}:${spec.file}:${spec.line}`, category: "structure", ...spec });
+}
+
+function hasOwnerOnlyMode(statement: string): boolean {
+  const literal = FILE_MODE_OPTION.exec(statement)?.[1]?.toLowerCase();
+  if (!literal) return false;
+  const mode = literal.startsWith("0o") ? Number.parseInt(literal.slice(2), 8) : literal.startsWith("0") ? Number.parseInt(literal, 8) : Number.parseInt(literal, 10);
+  return mode <= 0o600 && (mode & 0o077) === 0;
+}
+
+function writeStatement(raw: string, idx: number, matchLength: number): string {
+  const end = raw.indexOf(";", idx + matchLength);
+  return raw.slice(idx, end === -1 ? idx + 220 : Math.min(end, idx + 220));
 }
 
 function scanShellScript(file: ScannedFile, findings: Finding[]): void {
@@ -195,16 +208,17 @@ function scanTsWave5(file: ScannedFile, prodCode: string, findings: Finding[]): 
       push(findings, { file: file.rel, line: lineOf(raw, idx), rule: "agent-subprocess-missing-error-handler", rung: "R1", severity: "warn", message: "Child process spawn() without an .on('error', ...) listener throws an uncaught ENOENT crash.", fix: "Attach child.on('error', ...) immediately after spawn() and kill the process group (-pid) on teardown." });
     }
   }
-  if (SENSITIVE_FILE_PATH.test(file.rel)) {
-    for (const m of prodCode.matchAll(TS_SENSITIVE_WRITE)) {
-      const idx = m.index ?? 0;
-      if (/\bmode\s*:\s*0o?600\b/.test(raw.slice(idx, idx + 220))) continue;
-      push(findings, {
-        file: file.rel, line: lineOf(raw, idx), rule: "sec-sensitive-file-default-umask", rung: "R1", severity: "warn",
-        message: "Writing sensitive credential/session file without explicit { mode: 0o600 } exposes it under default umask.",
-        fix: "Pass { mode: 0o600 } directly to fs.writeFileSync/writeFile inside a 0o700 directory.",
-      });
-    }
+  const isSensitiveModule = SENSITIVE_FILE_PATH.test(file.rel);
+  for (const m of raw.matchAll(TS_SENSITIVE_WRITE)) {
+    const idx = m.index ?? 0;
+    if (prodCode[idx] === " ") continue;
+    if (!isSensitiveModule && !SENSITIVE_FILE_PATH.test(m[1] ?? "")) continue;
+    if (hasOwnerOnlyMode(writeStatement(raw, idx, m[0].length))) continue;
+    push(findings, {
+      file: file.rel, line: lineOf(raw, idx), rule: "sec-sensitive-file-default-umask", rung: "R1", severity: "warn",
+      message: "Writing sensitive credential/session file without explicit { mode: 0o600 } exposes it under default umask.",
+      fix: "Pass { mode: 0o600 } directly to fs.writeFileSync/writeFile inside a 0o700 directory.",
+    });
   }
   for (const m of prodCode.matchAll(PROTO_GET_OWN_NAMES)) {
     const idx = m.index ?? 0;

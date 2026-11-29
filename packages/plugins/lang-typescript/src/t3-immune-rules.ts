@@ -6,6 +6,10 @@ import { type AstNode, getMemberChain, isAstNode, parseTsAst, walkAst } from "./
 const SH_PKILL_PATTERN = /\bpkill\s+-[a-zA-Z]*f\b|\bpgrep\b[^\n|]*\|\s*(?:xargs\s+)?kill\b/g;
 const DRIZZLE_TS_NO_TZ = /\btimestamp\s*\(\s*["'][^"']+["']\s*\)/g;
 const TEST_FRAME_WAIT = /\brequestAnimationFrame\s*\(|\baddEventListener\s*\(\s*["']transitionend["']/g;
+const TEST_FRAMEWORK_IMPORT = /(?:\bfrom\s+|\brequire\s*\(\s*|\bimport\s+)["'](?:vitest|node:test|bun:test|@playwright\/test|@jest\/globals)["']/;
+const TEST_GLOBAL_SUITE_CALL = /^[ \t]*(?:describe|it)(?:\.(?:each|only|skip|concurrent|todo))?\s*\(/m;
+const PLAYWRIGHT_IMPORT = /(?:\bfrom\s+|\brequire\s*\(\s*)["']@playwright\/test["']/;
+const RENDER_BARRIER_PREFIX = /\.evaluate\s*\([\s\S]*?\bnew\s+Promise\s*(?:<[^>()]*>)?\s*\(\s*(?:async\s*)?\(?\s*([A-Za-z_$][\w$]*)/;
 const TEST_POLLING_LOOP = /\bwhile\s*\([^)\n]+\)\s*\{[^}]{0,260}\b(?:sleep|yieldNow|setTimeout)\s*\(/g;
 const PY_SOURCE_INTROSPECTION = /\binspect\.getsource(?:lines)?\s*\(/g;
 const JS_FN_TOSTRING_THEATER = /(?:Function\.prototype\.toString\.call\s*\(|\bString\s*\(\s*([a-z_$][A-Za-z0-9_$]*)\s*\)|\b([a-z_$][A-Za-z0-9_$]*)\.toString\s*\(\s*\))/g;
@@ -26,8 +30,23 @@ function push(findings: Finding[], spec: T3FindingSpec): void {
   findings.push({ id: `T3:${spec.rule}:${spec.file}:${spec.line}`, ...spec });
 }
 
+function isRenderBarrier(raw: string, idx: number): boolean {
+  if (!raw.startsWith("requestAnimationFrame", idx)) return false;
+  const prefix = RENDER_BARRIER_PREFIX.exec(raw.slice(Math.max(0, idx - 320), idx));
+  const resolver = prefix?.[1];
+  if (!resolver) return false;
+  return raw.slice(idx, idx + 200).split(/[^\w$]+/).includes(resolver);
+}
+
+function frameWaitFix(raw: string): string {
+  return PLAYWRIGHT_IMPORT.test(raw)
+    ? 'Wait on observable state with expect.poll() or web-first locator assertions, stabilize visuals with animations: "disabled" and await document.fonts.ready instead of frame/transition events.'
+    : "Assert rendered DOM state via expect.element() or waitFor() instead of frame/transition events.";
+}
+
 function checkTsTestAstGuards(file: ScannedFile, raw: string, findings: Finding[]): void {
   const isNodeTestOnly = /from\s+["']node:test["']/.test(raw) && !/\b(?:vitest|@jest|bun:test)\b/.test(raw);
+  const registersTests = TEST_FRAMEWORK_IMPORT.test(raw) || TEST_GLOBAL_SUITE_CALL.test(raw);
   const ast = parseTsAst(file);
   if (!ast) return;
   walkAst(ast, (node) => {
@@ -54,7 +73,7 @@ function checkTsTestAstGuards(file: ScannedFile, raw: string, findings: Finding[
         }
       }
     }
-    if (!isNodeTestOnly && (node.type === "ForStatement" || node.type === "ForOfStatement" || node.type === "ForInStatement" || node.type === "WhileStatement")) {
+    if (registersTests && !isNodeTestOnly && (node.type === "ForStatement" || node.type === "ForOfStatement" || node.type === "ForInStatement" || node.type === "WhileStatement")) {
       const rightName = node.type === "ForOfStatement" && isAstNode(node.right) && node.right.type === "Identifier" && typeof node.right.name === "string" ? node.right.name : "";
       const isNamedCasesTable = /(?:cases|table|rows|fixtures|scenarios|vectors|matrix|specs|examples|inputs)/i.test(rightName);
       const body = isAstNode(node.body) ? node.body : null;
@@ -119,13 +138,17 @@ export function analyzeT3TestGuards(file: ScannedFile): Finding[] {
       fix: "Remove source-file hash pinning and assert observable program behavior instead.",
     });
   }
+  const frameWaitLines = new Set<number>();
   for (const m of raw.matchAll(TEST_FRAME_WAIT)) {
     const idx = m.index ?? 0;
     if (code[idx] === " ") continue;
+    const line = lineOf(raw, idx);
+    if (frameWaitLines.has(line) || isRenderBarrier(raw, idx)) continue;
+    frameWaitLines.add(line);
     push(findings, {
-      file: file.rel, line: lineOf(raw, idx), rule: "test-no-frame-waits", category: "test-smell", rung: "R3", severity: "warn",
+      file: file.rel, line, rule: "test-no-frame-waits", category: "test-smell", rung: "R3", severity: "warn",
       message: "Browser test waits on requestAnimationFrame or transitionend, which flakes under throttled/headless CI.",
-      fix: "Assert rendered DOM state via expect.element() or waitFor() instead of frame/transition events.",
+      fix: frameWaitFix(raw),
     });
   }
   for (const m of code.matchAll(TEST_POLLING_LOOP)) {
