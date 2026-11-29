@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { analyzeTsAstGuards, hasPathologicalNesting } from "@veristack/plugin-lang-typescript";
 import { executeHookEvent } from "@veristack/plugin-control-plane";
+import { withSelfDevDisabled } from "@veristack/plugin-control-plane";
 import { scanRepo } from "@veristack/core";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -15,7 +16,7 @@ function withTempDir(fn: (dir: string) => void): void {
   try { fn(dir); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
-test("gate-pin matrix: EVERY protected control-plane path and self-import closure denies with exit 2", () => {
+test("gate-pin matrix: EVERY protected control-plane path and self-import closure denies with exit 2", () => withSelfDevDisabled(() => {
   const protectedPaths = [
     ".verification/rungs.json",
     ".verification/hooks.json",
@@ -86,7 +87,7 @@ test("gate-pin matrix: EVERY protected control-plane path and self-import closur
     { repoRoot, harness: "claude" },
   );
   assert.equal(bashAllow.exitCode, 0);
-});
+}));
 
 test("gate-pin matrix: nesting-bomb caps, non-bomb string literal, syntax parse errors, and unknown write payloads", () => {
   assert.equal(hasPathologicalNesting(`const x = ${"(".repeat(140)}1${")".repeat(140)};`), true);

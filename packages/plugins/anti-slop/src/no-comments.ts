@@ -110,7 +110,7 @@ export function lintNoComments(
     let nextIdx = hit.endLine;
     while (nextIdx < lines.length) {
       const l = lines[nextIdx] ?? "";
-      if ((language === "csharp" || language === "rust") && /^\s*(?:\/\/\/|\/\/!|\[|#\[)/.test(l)) { nextIdx += 1; continue; }
+      if ((language === "csharp" || language === "rust") && (/^\s*(?:\/\/\/|\/\/!)/.test(l) || (/^\s*#?\[/.test(l) && !/^\s*(?:#?\[.*\]\s*)+\S/.test(l)))) { nextIdx += 1; continue; }
       if ((language === "typescript" || language === "javascript") && /^\s*@/.test(l)) { nextIdx += 1; continue; }
       break;
     }

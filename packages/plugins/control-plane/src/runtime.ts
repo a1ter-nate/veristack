@@ -7,7 +7,7 @@ import { runGitClean } from "./config-audit.ts";
 import { getCoreServices, type CheckFileTier, type Finding, type HookEventKind, type HookExecutionResult, type HookHarness, type HookProjectConfig } from "@veristack/plugin";
 import { auditManifestDowngrade } from "./anti-evasion.ts";
 import { evaluateGreenfieldRungGate } from "./rung-gate.ts";
-import { isUnlockedDetector, stripHarmlessRedirects } from "./self-dev.ts";
+import { isSelfDevEditable, isUnlockedDetector, stripHarmlessRedirects, withoutSelfDevGit } from "./self-dev.ts";
 
 interface SessionState { touchedFiles: string[]; reportedKeys: string[]; anchorBaseSha?: string; }
 
@@ -50,6 +50,7 @@ function getSelfImportClosure(repoRoot: string): ReadonlySet<string> {
 
 function isProtectedPath(repoRoot: string, rel: string, dirty?: readonly string[]): boolean {
   const norm = rel.replace(/\\/g, "/");
+  if (isSelfDevEditable(repoRoot, norm)) return false;
   if (PROTECTED_CONTROL_PLANE.test(norm)) return true;
   return getSelfImportClosure(repoRoot).has(norm.toLowerCase()) && !isUnlockedDetector(norm, dirty ?? listGitDirtyFiles(repoRoot));
 }
@@ -269,7 +270,7 @@ function formatPreEditDeny(harness: HookHarness, count: number, msg: string): { 
 
 function checkBashCommandTamper(cmd: string, repoRoot: string, baseDir: string): Finding | null {
   const gitTamper = /\bgit(?:\s+(?:-[Cc]\s+\S+|--(?:git-dir|work-tree|namespace|super-prefix)(?:=\S+|\s+\S+)|--no-pager|--bare|--literal-pathspecs|-p|--paginate|-P))*\s+(?:remote\s+(?:remove|rm|rename|set-url)|update-ref|replace\b|apply\b|checkout\b|restore\b|reset\b|switch\s+--orphan|commit\b[^\n;|&]*(?:--no-verify|\s-n\b)|fetch\b[^\n;|&]*refs\/remotes\/|config\s+(?:--local\s+)?(?:core\.(?:attributesFile|hooksPath)|diff\.noprefix|remote\.origin\.url)|update-index\s+--(?:assume-unchanged|skip-worktree))\b/i;
-  if (gitTamper.test(cmd) || /\bgit\s+[^\n;|&]*-c\s+["']?(?:core\.(?:attributesFile|hooksPath)|diff\.noprefix|remote\.origin\.url)=/i.test(cmd) || /\bvstack-hook-sessions\b/.test(cmd)) {
+  if (gitTamper.test(withoutSelfDevGit(cmd, repoRoot)) || /\bgit\s+[^\n;|&]*-c\s+["']?(?:core\.(?:attributesFile|hooksPath)|diff\.noprefix|remote\.origin\.url)=/i.test(cmd) || /\bvstack-hook-sessions\b/.test(cmd)) {
     return { id: "HOOK:bash-git-tamper", rule: "hook-protected-control-plane", category: "cheat", rung: "R0", severity: "error", file: ".git", line: 1, message: "Direct agent git/session control-plane tampering command is blocked.", fix: "Do not tamper with git remotes, refs, config, index flags, --no-verify commits, or hook session state." };
   }
   const cdDirs: string[] = [baseDir];

@@ -10,6 +10,7 @@ import { scanGitDiffCheats } from "@veristack/plugin-ci-auditor";
 import { extractSfcScript } from "@veristack/plugin-lang-typescript";
 import { scanSingleFile } from "@veristack/plugin-harnesses";
 import { executeHookEvent } from "@veristack/plugin-control-plane";
+import { withSelfDevDisabled } from "@veristack/plugin-control-plane";
 import { scanRepo } from "@veristack/core";
 import { lintNoComments } from "@veristack/plugin-anti-slop";
 import { buildRatchetBaseline, evaluateRatchet } from "@veristack/core";
@@ -110,7 +111,7 @@ test("round8 arch: positive Cargo/Nextest/Pytest/JS configs, pnpm -F, LC_EVIL sc
   assert.equal(wf.activeCommands.includes("bun test"), false);
 });
 
-test("round8 arch: hooks case-insensitive closure, Bash + PostToolUse/Stop authoritative worktree check, and dist takeover immunity", () => {
+test("round8 arch: hooks case-insensitive closure, Bash + PostToolUse/Stop authoritative worktree check, and dist takeover immunity", () => withSelfDevDisabled(() => {
   const caseRes = executeHookEvent(
     "pre-edit",
     JSON.stringify({ cwd: repoRoot, tool_name: "Write", tool_input: { file_path: path.join(repoRoot, "src/Cli.ts"), content: "export const x = 1;\n" } }),
@@ -143,7 +144,7 @@ test("round8 arch: hooks case-insensitive closure, Bash + PostToolUse/Stop autho
     const stopRes = executeHookEvent("stop", JSON.stringify({ cwd: dir }), { repoRoot: dir, harness: "claude" });
     assert.equal(JSON.parse(stopRes.stdout).decision, "block");
   });
-});
+}));
 
 test("round8 arch: unified lexical scanner (TSX, Rust fields, Python triple quotes, SQL), Cobertura/JUnit, runner-metrics, Big-O, and ratchet", () => {
   const tsxBad = "export function Row({ x }: { x: unknown }) { return <div><span>ok</span>{(x as any)}<span>end</span></div>; }\n";
