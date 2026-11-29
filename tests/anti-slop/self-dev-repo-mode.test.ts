@@ -87,3 +87,17 @@ test("self-dev repo mode: a committed marker in a consumer repo does not lift th
     assert.equal(preBash(dir, "git checkout -- scripts/check.mjs").exitCode, 2);
   });
 });
+
+test("self-dev repo mode: VSTACK_SELF_DEV=0 restores the full lock even with a committed marker", () => {
+  withRepo({ selfSource: true, marker: "committed" }, (dir) => {
+    const prev = process.env.VSTACK_SELF_DEV;
+    process.env.VSTACK_SELF_DEV = "0";
+    try {
+      for (const rel of LOCKED_PATHS) assert.equal(preWrite(dir, rel).exitCode, 2, rel);
+      assert.equal(preBash(dir, "git checkout -- scripts/check.mjs").exitCode, 2);
+    } finally {
+      if (prev === undefined) delete process.env.VSTACK_SELF_DEV;
+      else process.env.VSTACK_SELF_DEV = prev;
+    }
+  });
+});

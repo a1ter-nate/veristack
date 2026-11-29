@@ -39,6 +39,7 @@ function committedMarkerEnabled(repoRoot: string): boolean {
 }
 
 function isSelfDevRepo(repoRoot: string): boolean {
+  if (process.env.VSTACK_SELF_DEV === "0") return false;
   const cached = selfDevCache.get(repoRoot);
   if (cached !== undefined) return cached;
   const ok = SELF_SOURCE.every((rel) => fs.existsSync(path.join(repoRoot, rel))) && committedMarkerEnabled(repoRoot);

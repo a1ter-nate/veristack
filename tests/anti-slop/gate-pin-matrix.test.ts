@@ -10,12 +10,18 @@ import { scanRepo } from "@veristack/core";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
+function withSelfDevOff(fn: () => void): void {
+  const prev = process.env.VSTACK_SELF_DEV;
+  process.env.VSTACK_SELF_DEV = "0";
+  try { fn(); } finally { if (prev === undefined) delete process.env.VSTACK_SELF_DEV; else process.env.VSTACK_SELF_DEV = prev; }
+}
+
 function withTempDir(fn: (dir: string) => void): void {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vstack-pin-"));
   try { fn(dir); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
-test("gate-pin matrix: EVERY protected control-plane path and self-import closure denies with exit 2", () => {
+test("gate-pin matrix: EVERY protected control-plane path and self-import closure denies with exit 2", () => withSelfDevOff(() => {
   const protectedPaths = [
     ".verification/rungs.json",
     ".verification/hooks.json",
@@ -86,7 +92,7 @@ test("gate-pin matrix: EVERY protected control-plane path and self-import closur
     { repoRoot, harness: "claude" },
   );
   assert.equal(bashAllow.exitCode, 0);
-});
+}));
 
 test("gate-pin matrix: nesting-bomb caps, non-bomb string literal, syntax parse errors, and unknown write payloads", () => {
   assert.equal(hasPathologicalNesting(`const x = ${"(".repeat(140)}1${")".repeat(140)};`), true);

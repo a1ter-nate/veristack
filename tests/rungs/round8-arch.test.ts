@@ -25,6 +25,12 @@ import { fitEmpiricalBigO } from "@veristack/plugin-zero-defect";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
+function withSelfDevOff(fn: () => void): void {
+  const prev = process.env.VSTACK_SELF_DEV;
+  process.env.VSTACK_SELF_DEV = "0";
+  try { fn(); } finally { if (prev === undefined) delete process.env.VSTACK_SELF_DEV; else process.env.VSTACK_SELF_DEV = prev; }
+}
+
 function withTempDir(fn: (dir: string) => void): void {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vstack-r8-"));
   try { fn(dir); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
@@ -110,7 +116,7 @@ test("round8 arch: positive Cargo/Nextest/Pytest/JS configs, pnpm -F, LC_EVIL sc
   assert.equal(wf.activeCommands.includes("bun test"), false);
 });
 
-test("round8 arch: hooks case-insensitive closure, Bash + PostToolUse/Stop authoritative worktree check, and dist takeover immunity", () => {
+test("round8 arch: hooks case-insensitive closure, Bash + PostToolUse/Stop authoritative worktree check, and dist takeover immunity", () => withSelfDevOff(() => {
   const caseRes = executeHookEvent(
     "pre-edit",
     JSON.stringify({ cwd: repoRoot, tool_name: "Write", tool_input: { file_path: path.join(repoRoot, "src/Cli.ts"), content: "export const x = 1;\n" } }),
@@ -143,7 +149,7 @@ test("round8 arch: hooks case-insensitive closure, Bash + PostToolUse/Stop autho
     const stopRes = executeHookEvent("stop", JSON.stringify({ cwd: dir }), { repoRoot: dir, harness: "claude" });
     assert.equal(JSON.parse(stopRes.stdout).decision, "block");
   });
-});
+}));
 
 test("round8 arch: unified lexical scanner (TSX, Rust fields, Python triple quotes, SQL), Cobertura/JUnit, runner-metrics, Big-O, and ratchet", () => {
   const tsxBad = "export function Row({ x }: { x: unknown }) { return <div><span>ok</span>{(x as any)}<span>end</span></div>; }\n";
