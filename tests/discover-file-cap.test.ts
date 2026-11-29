@@ -137,3 +137,15 @@ test("file cap true positive: an under-cap repo lacking CODEOWNERS, strict MSW a
     assert.equal([...r0.gaps, ...r3.gaps, ...r4.gaps].some((g) => /not-searched/i.test(g)), false);
   });
 });
+
+test("file cap: a root priority directory larger than the cap still stops at the hard ceiling", () => {
+  withRepo({ fillerDir: "ci", fillerCount: 14_100, codeowners: true, strictMsw: true, migrationTest: true }, (root) => {
+    const repo = discoverRepo(root);
+    assert.ok(repo.allRelPaths.length <= 14_000 + 100, `walked ${repo.allRelPaths.length} paths`);
+    assert.ok(
+      repo.scopeExclusions.some((e) => e.reason === "truncated" && /hard ceiling/i.test(e.detail ?? "")),
+      `scopeExclusions: ${JSON.stringify(repo.scopeExclusions.slice(0, 5))}`,
+    );
+    assert.ok(repo.allRelPaths.includes(".github/workflows/ci.yml"));
+  });
+});

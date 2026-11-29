@@ -34,6 +34,8 @@ const UNTRACKED_CACHE_SKIP_DIRS = new Set([
 
 const MAX_FILE_BYTES = 512_000;
 const MAX_FILES = 12_000;
+const PRIORITY_FILE_BUDGET = 2_000;
+const HARD_FILE_CEILING = MAX_FILES + PRIORITY_FILE_BUDGET;
 const PRIORITY_DIRS = new Set([".github", ".verification", ".circleci", ".husky", ".githooks", "ci", "pipelines", ".azure", ".azure-pipelines", ".azuredevops"]);
 const SOURCE_TREE_ROOT = /^(?:src|packages|services|apps|crates|libs|pkg|internal|cmd)\//i;
 const ALWAYS_SKIP_DIRS = new Set([".git", "node_modules", ".repospec", ".runtime"]);
@@ -340,6 +342,11 @@ export function discoverRepoWithPlugins(
   let truncated = false;
 
   while (stack.length > 0) {
+    if (state.allRelPaths.length >= HARD_FILE_CEILING) {
+      truncated = true;
+      for (const left of stack) state.scopeExclusions.push({ path: path.relative(root, left).split(path.sep).join("/") || ".", reason: "truncated", detail: `file-cap: hard ceiling of ${HARD_FILE_CEILING} files reached` });
+      break;
+    }
     const dir = stack.pop() ?? "";
     const dirRel = path.relative(root, dir).split(path.sep).join("/");
     if (dirRel && state.allRelPaths.length >= MAX_FILES && !PRIORITY_DIRS.has(dirRel.split("/")[0] ?? "")) {
