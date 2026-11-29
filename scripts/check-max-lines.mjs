@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const LOCKFILE_OR_GENERATED =
-  /(?:^|\/)(?:Cargo\.lock|uv\.lock|bun\.lockb?|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|poetry\.lock|go\.sum)$|^dist\//;
+  /(?:^|\/)(?:Cargo\.lock|uv\.lock|bun\.lockb?|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|poetry\.lock|go\.sum)$|^dist\/|^features\/registry\.sql$/;
 
 const args = process.argv.slice(2);
 const maxIdx = args.indexOf("--max");

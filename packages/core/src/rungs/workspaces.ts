@@ -22,6 +22,7 @@ export interface RungBuilderInput {
   observedCount: number;
   evidence: string[];
   gaps: string[];
+  unsearched?: string[];
   checks: RungCheck[];
   executedInCi: boolean;
   receiptVerified: boolean;
@@ -72,6 +73,7 @@ export function finalizeRung(input: RungBuilderInput): RungStatus {
   } else if (!input.executedInCi && input.evidence.length === 0) {
     gaps.push(`Rung ${input.rung} is NOT executed in PR-blocking CI workflows`);
   }
+  const reported = [...gaps, ...(input.unsearched ?? []).map((g) => `not-searched (file-cap scan truncated; absence not confirmed): ${g}`)];
 
   if (input.overBudget) {
     const penalty = input.overBudgetPenaltyScore ?? Math.min(score, 45);
@@ -83,7 +85,7 @@ export function finalizeRung(input: RungBuilderInput): RungStatus {
       executedInCi: input.executedInCi,
       receiptVerified: input.receiptVerified,
       adequacyKillRate: input.adequacyKillRate,
-      gaps,
+      gaps: reported,
     };
   }
 
@@ -96,7 +98,7 @@ export function finalizeRung(input: RungBuilderInput): RungStatus {
     executedInCi: input.executedInCi,
     receiptVerified: input.receiptVerified,
     adequacyKillRate: input.adequacyKillRate,
-    gaps,
+    gaps: reported,
   };
 }
 

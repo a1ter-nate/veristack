@@ -44,6 +44,7 @@ interface RungBuildCtx {
   e2eFiles: readonly TestFileRecord[];
   e2eCases: number;
   e2eCap: E2eCap;
+  truncated: boolean;
   isExecuted: (rung: RungId, ciFlag: boolean) => { executed: boolean; receipt: RungReceipt | undefined };
 }
 
@@ -55,6 +56,8 @@ function buildR0Status(ctx: RungBuildCtx): RungStatus {
   const evidence: string[] = [];
   const gaps: string[] = [];
   const antiSlopOk = !isTs || (s.hasAntiSlop && s.hasLandmines);
+  const codeownersUnknown = !s.hasCodeowners && (s.codeownersUncovered ?? []).includes(".github/CODEOWNERS") && repo.scopeExclusions.some((e) => e.reason === "truncated" && e.path === "docs");
+  const unsearched: string[] = [];
   if (s.hasFormatter) evidence.push("formatter");
   else gaps.push("Add deterministic formatter (.editorconfig / prettier / oxfmt / ruff / rustfmt)");
   if (s.hasLinter) evidence.push(s.hasOxlint ? "oxlint" : "linter");
@@ -64,6 +67,7 @@ function buildR0Status(ctx: RungBuildCtx): RungStatus {
   if (s.hasPreCommitHook) evidence.push("pre-commit hook");
   else gaps.push("Wire non-empty pre-commit hook (Lefthook) < 2s");
   if (s.hasCodeowners) evidence.push("CODEOWNERS");
+  else if (codeownersUnknown) unsearched.push("Lock workflow, .verification/, and CODEOWNERS surfaces in CODEOWNERS (docs/CODEOWNERS not walked)");
   else {
     const missing = s.codeownersUncovered?.length ? ` (uncovered: ${s.codeownersUncovered.slice(0, 6).join(", ")})` : "";
     gaps.push(`Lock workflow, .verification/, and CODEOWNERS surfaces in CODEOWNERS${missing}`);
@@ -72,12 +76,12 @@ function buildR0Status(ctx: RungBuildCtx): RungStatus {
     rung: "R0", name: "Instant Static, Anti-Slop & Locks", speedBudget: "< 2 s", targetBudget: "100% files",
     idealCoverage: "Formatter + fast linter/anti-slop + pre-commit hook + CODEOWNERS, receipt-verified in CI",
     observedCoverage: `${evidence.join(", ") || "none"} | CI: ${exec.executed ? (exec.receipt ? "receipt" : "yes") : "no"}`,
-    observedCount: evidence.length, evidence, gaps, executedInCi: exec.executed, receiptVerified: Boolean(exec.receipt),
+    observedCount: evidence.length, evidence, gaps, unsearched, executedInCi: exec.executed, receiptVerified: Boolean(exec.receipt),
     checks: [
       { id: "r0-formatter", label: "Formatter configured", weight: 20, passed: s.hasFormatter, executed: exec.executed, detail: s.hasFormatter ? "present" : "missing" },
       { id: "r0-linter", label: "Fast linter + anti-slop", weight: 25, passed: s.hasLinter && antiSlopOk, executed: exec.executed, detail: s.hasLinter && antiSlopOk ? "present" : s.hasLinter ? "linter present; missing anti-slop/landmines" : "missing" },
       { id: "r0-precommit", label: "Pre-commit hook", weight: 15, passed: s.hasPreCommitHook, executed: s.hasPreCommitHook, detail: s.hasPreCommitHook ? "present" : "missing" },
-      { id: "r0-codeowners", label: "CODEOWNERS perimeter", weight: 10, passed: s.hasCodeowners, executed: s.hasCodeowners, detail: s.hasCodeowners ? "locked" : "incomplete/missing" },
+      ...(codeownersUnknown ? [] : [{ id: "r0-codeowners", label: "CODEOWNERS perimeter", weight: 10, passed: s.hasCodeowners, executed: s.hasCodeowners, detail: s.hasCodeowners ? "locked" : "incomplete/missing" }]),
       { id: "r0-ci", label: "Executed in CI / receipt", weight: 30, passed: exec.executed, executed: exec.executed, detail: exec.receipt ? "receipt verified" : exec.executed ? "active CI" : "not verified" },
     ],
   });
@@ -158,12 +162,14 @@ function buildR3Status(ctx: RungBuildCtx): RungStatus {
   const s = repo.signals;
   const hasMbt = s.hasMbt || r3Files.some((f) => f.hasMbt);
   const needUi = isFront || repo.archetype === "fullstack";
-  const uiOk = !needUi || (s.hasComponentUiTool && (!s.hasMsw || s.hasMswStrict));
+  const mswUnknown = ctx.truncated && s.hasMsw && !s.hasMswStrict;
+  const uiOk = !needUi || (s.hasComponentUiTool && (!s.hasMsw || s.hasMswStrict || mswUnknown));
   const contractOk = !isService || s.hasContractTool;
   const libBoundaryOk = !isLib || r3Files.length >= (prodFiles > 15 ? 2 : 1);
   const exec = isExecuted("R3", repo.ci.runsBoundaryOrMbtTests && (r3Files.length > 0 || hasMbt));
   const evidence: string[] = [];
   const gaps: string[] = [];
+  const unsearched: string[] = [];
   if (r3Files.length > 0) evidence.push(`${r3Files.length} in-process boundary suite(s)`);
   else gaps.push("Add in-process boundary / host integration-lite suite(s) in host tests");
   if (hasMbt) evidence.push("Stateful MBT");
@@ -171,7 +177,7 @@ function buildR3Status(ctx: RungBuildCtx): RungStatus {
   if (needUi) {
     if (s.hasComponentUiTool) evidence.push("Component UI");
     else gaps.push("Add Component UI tests (Testing Library / Playwright CT + strict MSW)");
-    if (s.hasMsw && !s.hasMswStrict) gaps.push("Set MSW onUnhandledRequest: 'error' (strict-msw)");
+    if (s.hasMsw && !s.hasMswStrict) (mswUnknown ? unsearched : gaps).push("Set MSW onUnhandledRequest: 'error' (strict-msw)");
   }
   if (isService) {
     if (s.hasContractTool) evidence.push("Contract tests");
@@ -183,7 +189,7 @@ function buildR3Status(ctx: RungBuildCtx): RungStatus {
     rung: "R3", name: "MBT, Component UI, Host, Contracts & Twins", speedBudget: "0.2–5 s", targetBudget: "5–15 suites",
     idealCoverage: isLib ? "Host boundary suites (>= 2) + real Stateful MBT, receipt-verified in CI" : `${needUi ? "Component UI (+ strict MSW) + " : ""}${isService ? "Contracts + " : ""}boundary suites + Stateful MBT, receipt-verified`,
     observedCoverage: `${r3Files.length} suite(s), MBT=${hasMbt ? "yes" : "no"} | CI: ${exec.executed ? (exec.receipt ? "receipt" : "yes") : "no"}`,
-    observedCount: r3Files.length, evidence, gaps, executedInCi: exec.executed, receiptVerified: Boolean(exec.receipt),
+    observedCount: r3Files.length, evidence, gaps, unsearched, executedInCi: exec.executed, receiptVerified: Boolean(exec.receipt),
     checks: [
       { id: "r3-suites", label: "In-process boundary suites", weight: 25, passed: r3Files.length > 0, executed: exec.executed, detail: `${r3Files.length} suite(s)` },
       { id: "r3-mbt", label: "Stateful MBT", weight: 25, passed: hasMbt, executed: exec.executed, detail: hasMbt ? "present" : "missing" },
@@ -201,14 +207,17 @@ function buildR4Status(ctx: RungBuildCtx): RungStatus {
   const hasReal = r4Files.length > 0 || s.hasTestcontainersOrRealDb;
   const needsMigrations = s.hasDatastore !== false;
   const migrationsOk = !needsMigrations || s.hasMigrationTest;
+  const migrationsUnknown = ctx.truncated && needsMigrations && !s.hasMigrationTest;
   const exec = isExecuted("R4", !na && repo.ci.runsIntegrationOrDbTests && hasReal);
   const evidence: string[] = [];
   const gaps: string[] = [];
+  const unsearched: string[] = [];
   if (na) evidence.push(`Not required for ${repo.archetype}`);
   else {
     if (hasReal) evidence.push(`${r4Files.length} real-engine integration file(s)`);
     else gaps.push("Add isolated real-DB integration slices (Testcontainers / pglite / emulator)");
     if (s.hasMigrationTest) evidence.push("migration check");
+    else if (migrationsUnknown) unsearched.push("Verify DB migrations against seeded old-schema rows");
     else if (needsMigrations) gaps.push("Verify DB migrations against seeded old-schema rows");
     if (s.hasDst || s.hasFaultDepthCoverage) evidence.push("Small Bug Depth (d<=3) / LDFI fault sweep");
   }
@@ -216,10 +225,10 @@ function buildR4Status(ctx: RungBuildCtx): RungStatus {
     rung: "R4", name: "Real Engines, Migrations, Dry-Run & DST", speedBudget: "2–30 s", targetBudget: na ? "0" : "3–8 slices",
     idealCoverage: na ? "Not applicable" : ">= 3 real-engine integration slices + migration verification, receipt-verified",
     observedCoverage: na ? "not applicable" : `${r4Files.length} file(s), migrations=${s.hasMigrationTest ? "yes" : needsMigrations ? "no" : "n/a"} | CI: ${exec.executed ? (exec.receipt ? "receipt" : "yes") : "no"}`,
-    observedCount: r4Files.length, evidence, gaps, executedInCi: exec.executed, receiptVerified: Boolean(exec.receipt), notApplicable: na,
+    observedCount: r4Files.length, evidence, gaps, unsearched, executedInCi: exec.executed, receiptVerified: Boolean(exec.receipt), notApplicable: na,
     checks: na ? [] : [
       { id: "r4-real-engine", label: "Real-engine integration slices", weight: 40, passed: hasReal, executed: exec.executed, detail: `${r4Files.length} file(s)` },
-      { id: "r4-migrations", label: "Migration verification", weight: 30, passed: migrationsOk, executed: exec.executed, detail: s.hasMigrationTest ? "present" : needsMigrations ? "missing" : "no datastore" },
+      ...(migrationsUnknown ? [] : [{ id: "r4-migrations", label: "Migration verification", weight: 30, passed: migrationsOk, executed: exec.executed, detail: s.hasMigrationTest ? "present" : needsMigrations ? "missing" : "no datastore" }]),
       { id: "r4-ci", label: "Executed in CI / receipt", weight: 30, passed: exec.executed, executed: exec.executed, detail: exec.receipt ? "receipt verified" : exec.executed ? "active CI" : "not verified" },
     ],
   });
@@ -264,8 +273,10 @@ function buildR6Status(ctx: RungBuildCtx): RungStatus {
   const exec = isExecuted("R6", repo.ci.runsPerfOrBench && s.hasPerfOrLoadTool);
   const evidence: string[] = [];
   const gaps: string[] = [];
-  if (s.hasPerfOrLoadTool) evidence.push("perf/Big-O/load benchmark");
-  else gaps.push(isFront ? "Add frontend perf budget (Lighthouse / web-vitals) in CI" : "Add comparable perf/Big-O/load benchmark (k6 / BenchmarkDotNet / criterion / vstack big-o)");
+  if (s.hasPerfOrLoadTool) {
+    evidence.push("perf/Big-O/load benchmark");
+    if (!exec.executed) gaps.push("Load/perf suites exist but no CI workflow runs them — add a PR-blocking or scheduled job that runs them (k6 run / bench script / vstack big-o)");
+  } else gaps.push(isFront ? "Add frontend perf budget (Lighthouse / web-vitals) in CI" : "Add comparable perf/Big-O/load benchmark (k6 / BenchmarkDotNet / criterion / vstack big-o)");
   if (s.hasDiffSelection) evidence.push("diff-reachable PR test selection");
   return finalizeRung({
     rung: "R6", name: "Perf, Load Capacity & CI Telemetry", speedBudget: "2–30 m", targetBudget: isLib ? "1+ perf/Big-O gate" : "1–2 / svc",
@@ -373,6 +384,7 @@ export function buildRungStatuses(
     e2eFiles,
     e2eCases: e2eFiles.reduce((sum, t) => sum + Math.max(1, t.testCaseCount), 0),
     e2eCap: E2E_CAP_BY_ARCHETYPE[repo.archetype],
+    truncated: repo.scopeExclusions.some((e) => e.reason === "truncated"),
     isExecuted: (rung, ciFlag) => {
       const rec = receipts.get(rung);
       if (requireReceipts) return { executed: Boolean(rec) && repo.ci.hasCiWorkflows && ciFlag, receipt: rec };
