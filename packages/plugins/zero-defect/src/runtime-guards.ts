@@ -30,7 +30,9 @@ const UNDEFINED_IN_DB_WRITE = /\.\s*(?:set|update|add)\s*\(\s*\{[^}]{0,400}(?:\?
 const NOSQL_EQ_FALSE = /\.\s*where\s*\([^,\n]+,\s*(?:"=="|'==')\s*,\s*false\s*\)/g;
 const WARN_ONLY_CATCH =
   /\bcatch\s*\([^)]*\)\s*\{\s*(?:logger|log|console)\s*\.\s*(?:warn|info|debug)\s*\([^}]*\)\s*;?\s*\}/g;
-const IGNORED_PARTIAL_STATUS = /\b(?:status\s*===?\s*207|multiStatus|partialFailure)\b/i;
+const IGNORED_PARTIAL_STATUS = /\bstatus(?:Code)?\s*[!=]==?\s*207\b|\.status\s*\(\s*207\s*\)|\bstatus(?:Code)?\s*:\s*207\b/i;
+const MULTI_STATUS_CONSTANT = /\bMULTI_STATUS\b/;
+const MULTI_STATUS_TEXT = /["'`]Multi-Status["'`]/;
 const DO_WHILE_LOOP = /\bdo\s*\{([\s\S]{1,1200}?)\}\s*while\s*\([^)]+\)/g;
 
 const BOOLEAN_PREFIX = /(?:^|\.)(?:is|has|can|should|allow|enable|disable|was|did|use|skip)[A-Z_]/;
@@ -269,7 +271,8 @@ function scanSecurityAndAsyncGuards(file: ScannedFile, raw: string, code: string
     if (/\b(?:maxIter|max_iter|maxAttempts|maxPages|pageCount|deadline|timeout|limit|fuel|budget|countdown)\b/i.test(win)) continue;
     push(findings, { file, raw, offset: idx, rule: "unbounded-loop-risk", rung: "R1", severity: "warn", message: "Async do..while loop has no visible iteration or page cap (risks infinite pagination/retry hangs).", fix: "Bound the loop with an explicit maxPages/maxIterations ceiling." });
   }
-  if (IGNORED_PARTIAL_STATUS.test(code) && !/\b(?:errors?|failed|failures|rejected)\b/i.test(code)) {
+  const signalsMultiStatus = IGNORED_PARTIAL_STATUS.test(code) || MULTI_STATUS_CONSTANT.test(code) || MULTI_STATUS_TEXT.test(raw);
+  if (signalsMultiStatus && !/\b(?:errors?|failed|failures|rejected)\b/i.test(code)) {
     push(findings, { file, raw, offset: 0, rule: "no-ignored-partial-failure", rung: "R1", severity: "warn", message: "Multi-status (207) / partial-failure response referenced without inspecting per-item errors.", fix: "Inspect every item status in 207 responses and surface partial failures explicitly." });
   }
   for (const m of code.matchAll(/\buseEffect\s*\(\s*\(\s*\)\s*=>\s*\{/g)) {

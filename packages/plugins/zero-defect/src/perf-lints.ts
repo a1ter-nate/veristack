@@ -12,7 +12,31 @@ const PERF_CHEAT_PATTERN = /\bgc\.disable\s*\(\s*\)|#\s*pragma\s+GCC\s+optimize\
 
 interface LoopSpan {
   start: number;
+  header: string;
   body: string;
+}
+
+const BOUNDED_LOOKUP = /^\.\s*(?:find|findIndex|FirstOrDefault|SingleOrDefault|iter\s*\(\s*\)\s*\.\s*(?:find|position))\s*\(/;
+const RECEIVER_ROOT = /(?<![\w$.])([A-Za-z_$][\w$]*)(?:[?!]?\.[A-Za-z_$][\w$]*)*[?!]?$/;
+const FOR_EACH_BINDING = /^\s*(?:for|foreach)\s*(?:await\s*)?\(?([^;]*?)\s+(?:of|in)\s/;
+const IDENTIFIER = /(?<![\w$.])[A-Za-z_$][\w$]*/g;
+
+const ASSIGNED_NAME = /(?<![\w$.])([A-Za-z_$][\w$]*)\s*=(?![=>])/g;
+
+function loopVariables(span: LoopSpan): Set<string> {
+  const vars = new Set<string>();
+  const binding = FOR_EACH_BINDING.exec(span.header)?.[1] ?? "";
+  for (const m of binding.matchAll(IDENTIFIER)) vars.add(m[0]);
+  const assigned = new Set<string>();
+  for (const m of span.body.matchAll(ASSIGNED_NAME)) if (m[1]) assigned.add(m[1]);
+  for (const m of span.header.matchAll(IDENTIFIER)) if (assigned.has(m[0])) vars.add(m[0]);
+  return vars;
+}
+
+function scansLoopDerivedReceiver(span: LoopSpan, matchIndex: number, vars: Set<string>): boolean {
+  if (!BOUNDED_LOOKUP.test(span.body.slice(matchIndex, matchIndex + 40))) return false;
+  const root = RECEIVER_ROOT.exec(span.body.slice(Math.max(0, matchIndex - 120), matchIndex))?.[1];
+  return root !== undefined && vars.has(root);
 }
 
 function maskCommentsAndStrings(source: string, isPython: boolean): string {
@@ -40,7 +64,7 @@ function extractBraceLoopSpans(masked: string, language: ScannedFile["language"]
       }
     }
     if (end > openBrace) {
-      spans.push({ start: openBrace, body: masked.slice(openBrace, end + 1) });
+      spans.push({ start: openBrace, header: masked.slice(start, openBrace), body: masked.slice(openBrace, end + 1) });
     }
   }
   return spans;
@@ -74,7 +98,7 @@ function extractPythonLoopSpans(masked: string): LoopSpan[] {
     if (endLine > i) {
       const start = offsets[i + 1] ?? 0;
       const body = lines.slice(i + 1, endLine + 1).join("\n");
-      spans.push({ start, body });
+      spans.push({ start, header: line, body });
     }
   }
   return spans;
@@ -133,7 +157,9 @@ function checkLoopRules(file: ScannedFile, raw: string, masked: string): Finding
     const headerSlice = masked.slice(Math.max(0, span.start - 140), span.start);
     const hasTinyBound = /<\s*(?:[1-9]|[12]\d|3[0-2])\b|\bmax(?:Queue|Items|Entries|Retries|Attempts)\s*(?:=|<=?)\s*(?:[1-9]|[12]\d|3[0-2])\b/i.test(`${headerSlice}\n${span.body}`);
     if (quadPattern && !hasTinyBound) {
+      const vars = loopVariables(span);
       for (const m of span.body.matchAll(quadPattern)) {
+        if (scansLoopDerivedReceiver(span, m.index ?? 0, vars)) continue;
         const afterMatch = span.body.slice(m.index ?? 0, (m.index ?? 0) + 40);
         if (/^\.\s*splice\s*\(\s*0\s*,\s*(?:[A-Za-z_$][A-Za-z0-9_$]*|[2-9]\d*)/.test(afterMatch)) continue;
         pushOnce("perf-quadratic-loop-scan", span.start + (m.index ?? 0), `Potential O(N^2) collection operation inside loop (${m[0].trim()}).`, "Index lookups with a Set/HashSet/Map/dict or use an O(1) deque/ring-buffer instead of scanning or shifting inside a loop.");
