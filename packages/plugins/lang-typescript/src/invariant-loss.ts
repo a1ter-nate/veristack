@@ -115,6 +115,24 @@ function classifyLineInvariants(codeLine: string): Set<string> {
   return found;
 }
 
+const GUARD_IF_LINE = /^\s*if\b/;
+const GUARD_EXIT_WORD = /\b(?:return|continue|break|throw|raise)\b/;
+const GUARD_EXIT_WINDOW = 8;
+
+function addsContainEarlyExitGuard(adds: readonly DiffLineEvent[]): boolean {
+  let openIfAt = -1;
+  for (let i = 0; i < adds.length; i++) {
+    const code = adds[i]?.code ?? "";
+    if (GUARD_IF_LINE.test(code)) {
+      if (GUARD_EXIT_WORD.test(code)) return true;
+      openIfAt = i;
+    } else if (openIfAt >= 0 && i - openIfAt <= GUARD_EXIT_WINDOW && GUARD_EXIT_WORD.test(code)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function countPattern(lines: readonly DiffLineEvent[], regex: RegExp): number {
   let total = 0;
   for (const ev of lines) {
@@ -279,6 +297,7 @@ function auditSingleDiffHunk(ctx: HunkAuditCtx, hunk: readonly DiffLineEvent[]):
   if (dels.length === 0) return;
   const addedInvariants = new Set<string>();
   for (const a of adds) for (const inv of classifyLineInvariants(a.code)) addedInvariants.add(inv);
+  if (addsContainEarlyExitGuard(adds)) addedInvariants.add("early-return-guard");
   let explicitCaughtInHunk = false;
   for (const d of dels) {
     const lost = classifyLineInvariants(d.code);
