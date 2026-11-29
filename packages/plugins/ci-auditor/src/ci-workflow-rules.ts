@@ -81,7 +81,7 @@ function auditGithubActionsAndCaches(file: ScannedFile, findings: Finding[]): vo
       findings.push({ id: `CI:checkout-creds:${file.rel}:${line}`, rule: "ci-checkout-persist-credentials", category: "ci-hygiene", rung: "R0", severity: "warn", file: file.rel, line, message: "actions/checkout persists GITHUB_TOKEN credentials in .git/config without read-only permissions.", fix: "Set 'permissions: { contents: read }' and 'persist-credentials: false' unless pushing with GITHUB_TOKEN." });
     }
   }
-  for (const m of file.content.matchAll(/^\s*-?\s*uses:\s*([A-Za-z0-9_-]+\/[A-Za-z0-9_.-]+)@(?:main|master|HEAD)\b/gm)) {
+  for (const m of file.content.matchAll(/^[ \t]*(?:-[ \t]*)?uses:\s*([A-Za-z0-9_-]+\/[A-Za-z0-9_.-]+)@(?:main|master|HEAD)\b/gm)) {
     const line = file.content.slice(0, m.index ?? 0).split(/\r?\n/).length;
     findings.push({ id: `CI:unpinned-action:${file.rel}:${line}`, rule: "ci-unpinned-action-ref", category: "ci-hygiene", rung: "R0", severity: "warn", file: file.rel, line, message: `Workflow action '${m[1]}' tracks a mutable branch (@main/@master/@HEAD) instead of a pinned SHA or release tag.`, fix: "Pin GitHub Actions to an immutable commit SHA (or major version tag for trusted first-party actions)." });
   }
