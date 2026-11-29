@@ -159,29 +159,33 @@ export function measureEmpiricalBigO<TInput>(
   buildInput: (n: number, trial: number) => TInput,
   run: (input: TInput) => unknown,
   scales: readonly number[],
-  options: { repeats?: number; maxTimeExponent?: number } = {},
+  options: { repeats?: number; maxTimeExponent?: number; minSampleMs?: number } = {},
 ): { samples: ScalingSample[]; result: EmpiricalBigOResult } {
   if (!Array.isArray(scales)) throw new Error("scales must be an array.");
   const repeats = Math.max(1, options.repeats ?? 3);
   if (repeats < 1) throw new Error("repeats must be positive.");
+  const minSampleMs = Math.max(0, options.minSampleMs ?? 2);
   if (scales.length > 0) run(buildInput(scales[0] ?? 16, 0));
 
   const samples: ScalingSample[] = [];
   for (const n of scales) {
-    const timings: number[] = [];
+    let fastest = Number.POSITIVE_INFINITY;
     for (let r = 1; r <= repeats; r++) {
       const input = buildInput(n, r);
-      const t0 = performance.now();
-      const cpu0 = process.cpuUsage();
-      run(input);
-      const cpu = process.cpuUsage(cpu0);
-      const cpuMs = (cpu.user + cpu.system) / 1000;
-      const dt = cpuMs > 0 ? cpuMs : performance.now() - t0;
-      timings.push(Math.max(dt, 0.001));
+      let spent = 0;
+      let calls = 0;
+      do {
+        const t0 = performance.now();
+        const cpu0 = process.cpuUsage();
+        run(input);
+        const cpu = process.cpuUsage(cpu0);
+        const cpuMs = (cpu.user + cpu.system) / 1000;
+        spent += cpuMs > 0 ? cpuMs : performance.now() - t0;
+        calls += 1;
+      } while (spent < minSampleMs && calls < 1000);
+      fastest = Math.min(fastest, Math.max(spent / calls, 0.001));
     }
-    timings.sort((a, b) => a - b);
-    const median = timings[Math.floor(timings.length / 2)] ?? 0.001;
-    samples.push({ n, timeMs: Number(median.toFixed(4)) });
+    samples.push({ n, timeMs: Number((Number.isFinite(fastest) ? fastest : 0.001).toFixed(4)) });
   }
 
   const result = fitEmpiricalBigO(samples, { maxTimeExponent: options.maxTimeExponent ?? 1.45 });
