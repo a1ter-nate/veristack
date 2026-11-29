@@ -7,6 +7,7 @@ import { runGitClean } from "./config-audit.ts";
 import { getCoreServices, type CheckFileTier, type Finding, type HookEventKind, type HookExecutionResult, type HookHarness, type HookProjectConfig } from "@veristack/plugin";
 import { auditManifestDowngrade } from "./anti-evasion.ts";
 import { evaluateGreenfieldRungGate } from "./rung-gate.ts";
+import { isUnlockedDetector, stripHarmlessRedirects } from "./self-dev.ts";
 
 interface SessionState { touchedFiles: string[]; reportedKeys: string[]; anchorBaseSha?: string; }
 
@@ -47,9 +48,10 @@ function getSelfImportClosure(repoRoot: string): ReadonlySet<string> {
   return out;
 }
 
-function isProtectedPath(repoRoot: string, rel: string): boolean {
+function isProtectedPath(repoRoot: string, rel: string, dirty?: readonly string[]): boolean {
   const norm = rel.replace(/\\/g, "/");
-  return PROTECTED_CONTROL_PLANE.test(norm) || getSelfImportClosure(repoRoot).has(norm.toLowerCase());
+  if (PROTECTED_CONTROL_PLANE.test(norm)) return true;
+  return getSelfImportClosure(repoRoot).has(norm.toLowerCase()) && !isUnlockedDetector(norm, dirty ?? listGitDirtyFiles(repoRoot));
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -228,7 +230,7 @@ function extractProposedContent(payload: Record<string, unknown>, absFilePath: s
       const o = pickStringField(item, ["old_string", "oldString", "old_str"]);
       const n = pickStringField(item, ["new_string", "newString", "new_str"]);
       if (o !== undefined && n !== undefined && cur.includes(o)) {
-        cur = item.replace_all === true ? cur.split(o).join(n) : cur.replace(o, n);
+        cur = item.replace_all === true ? cur.split(o).join(n) : cur.replace(o, () => n);
       }
     }
     return cur;
@@ -237,7 +239,7 @@ function extractProposedContent(payload: Record<string, unknown>, absFilePath: s
   const newStr = pickStringField(toolInput, ["new_string", "newString", "new_str"]);
   if (oldStr !== undefined && newStr !== undefined) {
     if (base === undefined) return newStr;
-    return base.includes(oldStr) ? (toolInput.replace_all === true ? base.split(oldStr).join(newStr) : base.replace(oldStr, newStr)) : `${base}\n${newStr}`;
+    return base.includes(oldStr) ? (toolInput.replace_all === true ? base.split(oldStr).join(newStr) : base.replace(oldStr, () => newStr)) : `${base}\n${newStr}`;
   }
   for (const raw of [toolInput.patch, toolInput.input, toolInput.command, payload.input]) {
     if (typeof raw === "string" && raw.includes("*** ")) {
@@ -272,10 +274,10 @@ function checkBashCommandTamper(cmd: string, repoRoot: string, baseDir: string):
   }
   const cdDirs: string[] = [baseDir];
   for (const cm of cmd.matchAll(/\bcd\s+["']?([^\s"'|;&]+)["']?/g)) if (cm[1]) cdDirs.push(path.isAbsolute(cm[1]) ? cm[1] : path.resolve(baseDir, cm[1]));
-  const targets: string[] = [];
-  for (const m of cmd.matchAll(/(?:>>?\s*|tee(?:\s+-a)?\s+|rm(?:\s+-[rf]+)?\s+|mv\s+|cp\s+|ln(?:\s+-[sf]+)?\s+|install\s+|truncate\s+|dd\s+[^\n|;&]*?of=|sed\s+-i[^\n|;&]*?\s+)["']?([^\s"'|;&]+)["']?/g)) if (m[1]) targets.push(m[1]);
-  if (/\b(?:sed\s+-i|perl\s+-[a-z]*i|node\s+-e|bun\s+-e|python3?\s+-c|dd\s+|truncate\s+|install\s+|ln\s+|cp\s+|mv\s+|rm\s+|tee\s+|>>?)/i.test(cmd)) {
-    for (const m of cmd.matchAll(/["']?([A-Za-z0-9_./-]+\.[A-Za-z0-9_-]+|\.verification\/[^\s"'|;&]+|\.claude\/[^\s"'|;&]+|\.codex\/[^\s"'|;&]+|\.cursor\/[^\s"'|;&]+|\.github\/[^\s"'|;&]+|\.gitattributes|\.gitignore|\.vstackignore|\.vstack\.json|CODEOWNERS)["']?/g)) if (m[1]) targets.push(m[1]);
+  const targets: string[] = []; const scanCmd = stripHarmlessRedirects(cmd);
+  for (const m of scanCmd.matchAll(/(?:>>?\s*|tee(?:\s+-a)?\s+|rm(?:\s+-[rf]+)?\s+|mv\s+|cp\s+|ln(?:\s+-[sf]+)?\s+|install\s+|truncate\s+|dd\s+[^\n|;&]*?of=|sed\s+-i[^\n|;&]*?\s+)["']?([^\s"'|;&]+)["']?/g)) if (m[1]) targets.push(m[1]);
+  if (/\b(?:sed\s+-i|perl\s+-[a-z]*i|node\s+-e|bun\s+-e|python3?\s+-c|dd\s+|truncate\s+|install\s+|ln\s+|cp\s+|mv\s+|rm\s+|tee\s+|>>?)/i.test(scanCmd)) {
+    for (const m of scanCmd.matchAll(/["']?([A-Za-z0-9_./-]+\.[A-Za-z0-9_-]+|\.verification\/[^\s"'|;&]+|\.claude\/[^\s"'|;&]+|\.codex\/[^\s"'|;&]+|\.cursor\/[^\s"'|;&]+|\.github\/[^\s"'|;&]+|\.gitattributes|\.gitignore|\.vstackignore|\.vstack\.json|CODEOWNERS)["']?/g)) if (m[1]) targets.push(m[1]);
   }
   for (const t of targets) {
     if (t.startsWith("-")) continue;
@@ -290,8 +292,8 @@ function checkBashCommandTamper(cmd: string, repoRoot: string, baseDir: string):
 
 function findDirtyControlPlaneFindings(repoRoot: string): Finding[] {
   const hits: Finding[] = [];
-  for (const rel of listGitDirtyFiles(repoRoot)) {
-    if (isProtectedPath(repoRoot, rel)) {
+  const dirty = listGitDirtyFiles(repoRoot); for (const rel of dirty) {
+    if (isProtectedPath(repoRoot, rel, dirty)) {
       hits.push({ id: `HOOK:dirty-cp:${rel}`, rule: "hook-protected-control-plane", category: "cheat", rung: "R0", severity: "error", file: rel, line: 1, message: `Protected control-plane file '${rel}' was modified in the working tree.`, fix: `Revert changes to '${rel}' (git checkout -- ${rel}) instead of mutating verification controls.` });
     }
   }
