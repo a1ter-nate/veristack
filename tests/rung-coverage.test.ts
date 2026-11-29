@@ -7,6 +7,9 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { scanRepo } from "@veristack/core";
 import { buildRatchetBaseline, evaluateRatchet } from "@veristack/core";
+import { discoverRepo } from "@veristack/core";
+import { evaluateCrapForCoverageFile, runRungAndWriteReceipt } from "@veristack/plugin-canary";
+import { runGitClean } from "@veristack/plugin-control-plane";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const binPath = path.join(repoRoot, "bin", "vstack.mjs");
@@ -158,4 +161,64 @@ test("ratchet detects rung coverage regressions and dropped CI execution", () =>
   assert.equal(evalResult.passed, false);
   assert.equal(evalResult.rungRegressions.length, 1);
   assert.equal(evalResult.rungRegressions[0]?.rung, "R6");
+});
+
+function withPinRepo(files: Record<string, string>, fn: (dir: string) => void): void {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "vstack-pins-")));
+  try {
+    for (const [rel, body] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+      fs.writeFileSync(path.join(dir, rel), body);
+    }
+    runGitClean(dir, ["init", "-q", "-b", "main"]);
+    runGitClean(dir, ["-c", "user.email=t@example.com", "-c", "user.name=t", "add", "."]);
+    runGitClean(dir, ["-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "-m", "init"]);
+    fn(dir);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+for (const rung of ["R2", "R3"] as const) {
+  test(`${rung} receipt fails when the test command passes but runs zero tests`, () => {
+    const noop = ["scripts", "verify-noop.mjs"].join("/");
+    withPinRepo({ [noop]: "const planned = \"bun test\";\nif (process.argv.includes(\"--run\")) console.log(planned);\nprocess.exit(0);\n", "package.json": "{\"name\":\"fixture\"}\n" }, (dir) => {
+      const rec = runRungAndWriteReceipt(
+        discoverRepo(dir),
+        rung,
+        { schemaVersion: 1, archetype: "library", allowExcluded: [], rungs: { [rung]: { command: `node ./${noop}`, required: true } } },
+        "test-key-1234",
+      );
+      assert.equal(rec.exitCode, 1, JSON.stringify(rec));
+    });
+  });
+}
+
+test("C# CRAP spans are per method, so an uncovered complex method reports 0% coverage", () => {
+  const cs = [
+    "namespace Fixture;",
+    "public static class Calc",
+    "{",
+    "    public static int Add(int a, int b)",
+    "    {",
+    "        return a + b;",
+    "    }",
+    "    public static int Grade(int s)",
+    "    {",
+    "        if (s > 90) return 4;",
+    "        if (s > 80) return 3;",
+    "        if (s > 70) return 2;",
+    "        if (s > 60) return 1;",
+    "        return 0;",
+    "    }",
+    "}",
+  ].join("\n");
+  const lcov = ["SF:src/Calc.cs", "DA:4,1", "DA:5,1", "DA:6,1", "DA:7,1", "DA:10,0", "DA:11,0", "DA:12,0", "DA:13,0", "DA:14,0", "end_of_record", ""].join("\n");
+  withPinRepo({ "src/Calc.cs": cs, "coverage/lcov.info": lcov }, (dir) => {
+    const report = evaluateCrapForCoverageFile(dir, "coverage/lcov.info", 10);
+    const offender = report.offenders.find((o) => o.file === "src/Calc.cs");
+    assert.ok(offender, JSON.stringify(report.offenders));
+    assert.equal(offender.coveragePct, 0);
+    assert.equal(offender.cyclomaticComplexity, 5);
+  });
 });
