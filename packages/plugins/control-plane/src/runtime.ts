@@ -230,7 +230,7 @@ function extractProposedContent(payload: Record<string, unknown>, absFilePath: s
       const o = pickStringField(item, ["old_string", "oldString", "old_str"]);
       const n = pickStringField(item, ["new_string", "newString", "new_str"]);
       if (o !== undefined && n !== undefined && cur.includes(o)) {
-        cur = item.replace_all === true ? cur.split(o).join(n) : cur.replace(o, n);
+        cur = item.replace_all === true ? cur.split(o).join(n) : cur.replace(o, () => n);
       }
     }
     return cur;
@@ -239,7 +239,7 @@ function extractProposedContent(payload: Record<string, unknown>, absFilePath: s
   const newStr = pickStringField(toolInput, ["new_string", "newString", "new_str"]);
   if (oldStr !== undefined && newStr !== undefined) {
     if (base === undefined) return newStr;
-    return base.includes(oldStr) ? (toolInput.replace_all === true ? base.split(oldStr).join(newStr) : base.replace(oldStr, newStr)) : `${base}\n${newStr}`;
+    return base.includes(oldStr) ? (toolInput.replace_all === true ? base.split(oldStr).join(newStr) : base.replace(oldStr, () => newStr)) : `${base}\n${newStr}`;
   }
   for (const raw of [toolInput.patch, toolInput.input, toolInput.command, payload.input]) {
     if (typeof raw === "string" && raw.includes("*** ")) {
