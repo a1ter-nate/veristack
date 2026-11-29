@@ -286,7 +286,7 @@ function scanTsJsOssSecurity(file: ScannedFile, raw: string, masked: string, fin
     }
   }
   const literalConstNames = new Set<string>();
-  for (const cm of raw.matchAll(/\bconst\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*(?:"[^"\n]*"|'[^'\n]*'|\[(?:\s*(?:"[^"\n]*"|'[^'\n]*')\s*,?\s*)+\])/g)) { if (cm[1]) literalConstNames.add(cm[1]); }
+  for (const cm of raw.matchAll(/\bconst\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*(?:"[^"\n]*"|'[^'\n]*'|\[\s*(?:(?:"[^"\n]*"|'[^'\n]*')\s*(?:,\s*)?)+\])/g)) { if (cm[1]) literalConstNames.add(cm[1]); }
   const hasFileRegexEscaper = /\\\$&|escapeRegExp|escapeRegex|RegExp\.escape/.test(raw);
   for (const m of masked.matchAll(/\bnew\s+RegExp\s*\(/g)) {
     const idx = m.index ?? 0; const rawSlice = raw.slice(idx, idx + 220);
