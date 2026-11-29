@@ -18,6 +18,7 @@ export { auditBunfigContent, auditRunnerConfigs, runGitClean, runGitCleanBuffer,
 export { analyzeImmuneSystemGates } from "./immune-gates.ts";
 export { auditRungCoverageFindings, evaluateGreenfieldRungGate, hasBrownfieldRatchet, type RungGateOptions } from "./rung-gate.ts";
 export { executeHookEvent, loadHookConfig } from "./runtime.ts";
+export { withSelfDevDisabled } from "./self-dev.ts";
 
 function auditHooksDisabledFile(files: readonly { rel: string; content: string }[]): Finding[] {
   const hookCfgFile = files.find((f) => f.rel === ".verification/hooks.json");

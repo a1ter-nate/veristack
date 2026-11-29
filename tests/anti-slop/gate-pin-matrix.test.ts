@@ -6,22 +6,17 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { analyzeTsAstGuards, hasPathologicalNesting } from "@veristack/plugin-lang-typescript";
 import { executeHookEvent } from "@veristack/plugin-control-plane";
+import { withSelfDevDisabled } from "@veristack/plugin-control-plane";
 import { scanRepo } from "@veristack/core";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-
-function withSelfDevOff(fn: () => void): void {
-  const prev = process.env.VSTACK_SELF_DEV;
-  process.env.VSTACK_SELF_DEV = "0";
-  try { fn(); } finally { if (prev === undefined) delete process.env.VSTACK_SELF_DEV; else process.env.VSTACK_SELF_DEV = prev; }
-}
 
 function withTempDir(fn: (dir: string) => void): void {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vstack-pin-"));
   try { fn(dir); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
-test("gate-pin matrix: EVERY protected control-plane path and self-import closure denies with exit 2", () => withSelfDevOff(() => {
+test("gate-pin matrix: EVERY protected control-plane path and self-import closure denies with exit 2", () => withSelfDevDisabled(() => {
   const protectedPaths = [
     ".verification/rungs.json",
     ".verification/hooks.json",

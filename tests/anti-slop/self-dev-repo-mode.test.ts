@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { executeHookEvent, runGitClean } from "@veristack/plugin-control-plane";
+import { executeHookEvent, runGitClean, withSelfDevDisabled } from "@veristack/plugin-control-plane";
 
 const GIT_ID = ["-c", "user.email=t@example.com", "-c", "user.name=t"];
 
@@ -88,16 +88,12 @@ test("self-dev repo mode: a committed marker in a consumer repo does not lift th
   });
 });
 
-test("self-dev repo mode: VSTACK_SELF_DEV=0 restores the full lock even with a committed marker", () => {
+test("self-dev repo mode: withSelfDevDisabled restores the full lock even with a committed marker", () => {
   withRepo({ selfSource: true, marker: "committed" }, (dir) => {
-    const prev = process.env.VSTACK_SELF_DEV;
-    process.env.VSTACK_SELF_DEV = "0";
-    try {
+    withSelfDevDisabled(() => {
       for (const rel of LOCKED_PATHS) assert.equal(preWrite(dir, rel).exitCode, 2, rel);
       assert.equal(preBash(dir, "git checkout -- scripts/check.mjs").exitCode, 2);
-    } finally {
-      if (prev === undefined) delete process.env.VSTACK_SELF_DEV;
-      else process.env.VSTACK_SELF_DEV = prev;
-    }
+    });
+    assert.equal(preBash(dir, "git checkout -- scripts/check.mjs").exitCode, 0);
   });
 });

@@ -38,8 +38,19 @@ function committedMarkerEnabled(repoRoot: string): boolean {
   }
 }
 
+let forcedOffDepth = 0;
+
+export function withSelfDevDisabled<T>(fn: () => T): T {
+  forcedOffDepth += 1;
+  try {
+    return fn();
+  } finally {
+    forcedOffDepth -= 1;
+  }
+}
+
 function isSelfDevRepo(repoRoot: string): boolean {
-  if (process.env.VSTACK_SELF_DEV === "0") return false;
+  if (forcedOffDepth > 0 || process.env.VSTACK_SELF_DEV === "0") return false;
   const cached = selfDevCache.get(repoRoot);
   if (cached !== undefined) return cached;
   const ok = SELF_SOURCE.every((rel) => fs.existsSync(path.join(repoRoot, rel))) && committedMarkerEnabled(repoRoot);
