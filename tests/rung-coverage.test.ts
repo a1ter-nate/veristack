@@ -203,8 +203,9 @@ test("C# CRAP spans are per method, so an uncovered complex method reports 0% co
     "    {",
     "        return a + b;",
     "    }",
-    "    public static int Grade(int s)",
+    "    public static int Grade(int s, int[] bonus)",
     "    {",
+    "        foreach (var b in bonus) s += b;",
     "        if (s > 90) return 4;",
     "        if (s > 80) return 3;",
     "        if (s > 70) return 2;",
@@ -213,12 +214,12 @@ test("C# CRAP spans are per method, so an uncovered complex method reports 0% co
     "    }",
     "}",
   ].join("\n");
-  const lcov = ["SF:src/Calc.cs", "DA:4,1", "DA:5,1", "DA:6,1", "DA:7,1", "DA:10,0", "DA:11,0", "DA:12,0", "DA:13,0", "DA:14,0", "end_of_record", ""].join("\n");
+  const lcov = ["SF:src/Calc.cs", "DA:4,1", "DA:5,1", "DA:6,1", "DA:7,1", "DA:10,0", "DA:11,0", "DA:12,0", "DA:13,0", "DA:14,0", "DA:15,0", "end_of_record", ""].join("\n");
   withPinRepo({ "src/Calc.cs": cs, "coverage/lcov.info": lcov }, (dir) => {
     const report = evaluateCrapForCoverageFile(dir, "coverage/lcov.info", 10);
     const offender = report.offenders.find((o) => o.file === "src/Calc.cs");
     assert.ok(offender, JSON.stringify(report.offenders));
     assert.equal(offender.coveragePct, 0);
-    assert.equal(offender.cyclomaticComplexity, 5);
+    assert.equal(offender.cyclomaticComplexity, 6);
   });
 });
