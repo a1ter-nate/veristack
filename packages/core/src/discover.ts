@@ -340,8 +340,13 @@ export function discoverRepoWithPlugins(
   let truncated = false;
 
   while (stack.length > 0) {
-    if (state.allRelPaths.length >= MAX_FILES) { truncated = true; break; }
     const dir = stack.pop() ?? "";
+    const dirRel = path.relative(root, dir).split(path.sep).join("/");
+    if (dirRel && state.allRelPaths.length >= MAX_FILES && !PRIORITY_DIRS.has(dirRel.split("/")[0] ?? "")) {
+      truncated = true;
+      state.scopeExclusions.push({ path: dirRel, reason: "truncated", detail: `file-cap: not walked after ${MAX_FILES}-file scan ceiling` });
+      continue;
+    }
     let entries: fs.Dirent[];
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
     entries.sort((a, b) => a.name.localeCompare(b.name));
@@ -350,7 +355,7 @@ export function discoverRepoWithPlugins(
     for (let i = queues.subdirs.length - 1; i >= 0; i--) { const n = queues.subdirs[i]; if (n) stack.push(n); }
     for (let i = queues.prioritySubdirs.length - 1; i >= 0; i--) { const n = queues.prioritySubdirs[i]; if (n) stack.push(n); }
   }
-  if (truncated) state.scopeExclusions.push({ path: ".", reason: "truncated", detail: `exceeded ${MAX_FILES}-file scan ceiling` });
+  if (truncated) state.scopeExclusions.push({ path: ".", reason: "truncated", detail: `file-cap: exceeded ${MAX_FILES}-file scan ceiling` });
 
   const languages = finalizeDiscoveredMetadata(state.files);
   const observedArchetype = inferArchetypeFromFiles(state.files, state.allRelPaths);

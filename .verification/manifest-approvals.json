@@ -1,0 +1,10 @@
+{
+  "approvals": [
+    {
+      "approvedBy": "a1ter-nate",
+      "reason": "Requested by the maintainer in the 2026-11-29 fix pass: check-max-lines skips only the generated featlock registry features/registry.sql (tests/anti-slop/check-max-lines-registry.test.ts keeps every other file under the 500-line cap).",
+      "baseRef": "4ee5b6233c8407fe56c9e07c47d3b839b14c7277",
+      "files": ["scripts/check-max-lines.mjs"]
+    }
+  ]
+}
